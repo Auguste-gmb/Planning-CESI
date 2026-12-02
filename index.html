@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Planning CESI</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 42rem; margin: 3rem auto;
+           padding: 0 1rem; line-height: 1.6; color: #1a1a1a; }
+    code { background: #f0f0f0; padding: .15em .4em; border-radius: 4px; }
+    a.btn { display: inline-block; margin-top: 1rem; padding: .6rem 1rem;
+            background: #0b5; color: #fff; border-radius: 6px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <h1>Planning CESI</h1>
+  <p>Calendrier généré automatiquement depuis l'ENT.</p>
+  <p>URL d'abonnement (à coller dans Google Agenda) :</p>
+  <p><code id="url"></code></p>
+  <a class="btn" id="dl" href="planning.ics">Télécharger planning.ics</a>
+  <script>
+    const u = new URL("planning.ics", location.href).href;
+    document.getElementById("url").textContent = u;
+    document.getElementById("dl").href = u;
+  </script>
+</body>
+</html>
