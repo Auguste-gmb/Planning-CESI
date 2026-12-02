@@ -132,6 +132,10 @@ def login(session: requests.Session, email: str, password: str) -> None:
 
 
 # ---------------------------------------------------------------- planning
+class WeekUnavailable(Exception):
+    """Une semaine n'a pas pu être récupérée (réponse inattendue de l'ENT)."""
+
+
 def fetch_week(session: requests.Session, start: date, end: date) -> list[dict]:
     params = {
         "start": start.isoformat(),
@@ -150,9 +154,23 @@ def fetch_week(session: requests.Session, start: date, end: date) -> list[dict]:
     if r.status_code in (301, 302, 303, 307, 308, 401, 403) or "json" not in r.headers.get(
         "Content-Type", ""
     ):
-        sys.exit("L'ENT n'a pas renvoyé de planning (session non valide après connexion).")
+        raise WeekUnavailable(f"réponse inattendue (statut {r.status_code})")
     r.raise_for_status()
     return r.json()
+
+
+def fetch_week_safe(
+    session: requests.Session, start: date, end: date, email: str, password: str
+) -> list[dict]:
+    """Récupère une semaine ; en cas d'échec, tente une reconnexion puis réessaie."""
+    try:
+        return fetch_week(session, start, end)
+    except WeekUnavailable:
+        try:
+            login(session, email, password)  # la session a peut-être expiré
+        except SystemExit:
+            raise WeekUnavailable("reconnexion impossible")
+        return fetch_week(session, start, end)  # peut relever WeekUnavailable à nouveau
 
 
 def dedupe(events: list[dict]) -> list[dict]:
@@ -264,14 +282,28 @@ def main() -> None:
     monday = today - timedelta(days=today.weekday())
 
     all_events: list[dict] = []
+    failures = 0
     for w in range(-args.weeks_back, args.weeks_ahead):
         start = monday + timedelta(weeks=w)
         end = start + timedelta(days=6)
-        week_events = fetch_week(session, start, end)
+        try:
+            week_events = fetch_week_safe(session, start, end, email, password)
+        except WeekUnavailable as e:
+            failures += 1
+            print(f"Semaine du {start} ignorée : {e}")
+            continue
         all_events.extend(week_events)
         print(f"Semaine du {start} : {len(week_events)} séance(s)")
 
     events = dedupe(all_events)
+    if not events:
+        sys.exit(
+            "Aucune séance récupérée (la session ENT semble invalide dès le départ) ; "
+            "le fichier .ics n'est pas réécrit."
+        )
+    if failures:
+        print(f"Attention : {failures} semaine(s) ignorée(s).")
+
     cal = build_calendar(events)
 
     out_path = Path(args.out)
